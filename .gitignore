@@ -1,0 +1,5 @@
+.env
+mineru_env/
+output/
+__pycache__/
+*.pyc
