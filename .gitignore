@@ -1,5 +1,7 @@
 .env
 mineru_env/
+input/
 output/
 __pycache__/
 *.pyc
+*.log
