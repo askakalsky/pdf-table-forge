@@ -1,12 +1,21 @@
 """
 anyocr/download_gdrive.py
 
-Downloads PDF files from a Google Drive shared folder.
+Downloads PDF files from a Google Drive folder using OAuth2.
 Each PDF lands in input/{stem}/{stem}.pdf (one subfolder per document).
 
+First run opens a browser for Google sign-in; token is saved to token.json
+and reused automatically on subsequent runs.
+
+Setup:
+  1. Go to Google Cloud Console → APIs & Services → Credentials
+  2. Create an OAuth 2.0 Client ID (Desktop app)
+  3. Download credentials.json and place it in the project root
+
 .env keys:
-    GOOGLE_DRIVE_API_KEY=...
     GDRIVE_FOLDER_URL=https://drive.google.com/drive/folders/...
+    GDRIVE_CREDENTIALS=credentials.json   (optional, default: credentials.json)
+    GDRIVE_TOKEN=token.json               (optional, default: token.json)
 
 Usage:
     python -m anyocr.download_gdrive
@@ -21,14 +30,19 @@ import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaIoBaseDownload
 
 log = logging.getLogger(__name__)
 
-INPUT_DIR = Path(__file__).parent.parent / "input"
+ROOT = Path(__file__).parent.parent
+INPUT_DIR = ROOT / "input"
 MIME_PDF = "application/pdf"
+SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
 
 
 def extract_folder_id(url_or_id: str) -> str:
@@ -40,8 +54,37 @@ def extract_folder_id(url_or_id: str) -> str:
     raise ValueError(f"Cannot extract folder ID from: {url_or_id!r}")
 
 
-def build_service(api_key: str):
-    return build("drive", "v3", developerKey=api_key)
+def get_credentials(credentials_path: Path, token_path: Path) -> Credentials:
+    creds = None
+
+    if token_path.exists():
+        creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)
+
+    if not creds or not creds.valid:
+        if creds and creds.expired and creds.refresh_token:
+            log.info("Refreshing OAuth token ...")
+            creds.refresh(Request())
+        else:
+            if not credentials_path.exists():
+                raise FileNotFoundError(
+                    f"credentials.json not found at {credentials_path}\n"
+                    "Download it from Google Cloud Console → APIs & Services → "
+                    "Credentials → OAuth 2.0 Client ID (Desktop app)"
+                )
+            log.info("Opening browser for Google sign-in ...")
+            flow = InstalledAppFlow.from_client_secrets_file(
+                str(credentials_path), SCOPES
+            )
+            creds = flow.run_local_server(port=0)
+
+        token_path.write_text(creds.to_json(), encoding="utf-8")
+        log.info("Token saved to %s", token_path)
+
+    return creds
+
+
+def build_service(creds: Credentials):
+    return build("drive", "v3", credentials=creds)
 
 
 def list_pdfs(service, folder_id: str) -> list[dict]:
@@ -80,15 +123,16 @@ def download_file(service, file_id: str, dest: Path) -> None:
 def run(folder_url: str) -> tuple[int, int, int]:
     """Returns (downloaded, skipped, failed)."""
     load_dotenv()
-    api_key = os.getenv("GOOGLE_DRIVE_API_KEY", "").strip()
-    if not api_key:
-        raise ValueError("GOOGLE_DRIVE_API_KEY not set in .env")
+    credentials_path = ROOT / os.getenv("GDRIVE_CREDENTIALS", "credentials.json")
+    token_path = ROOT / os.getenv("GDRIVE_TOKEN", "token.json")
 
     folder_id = extract_folder_id(folder_url)
     INPUT_DIR.mkdir(exist_ok=True)
     log.info("Drive folder ID: %s", folder_id)
 
-    service = build_service(api_key)
+    creds = get_credentials(credentials_path, token_path)
+    service = build_service(creds)
+
     try:
         files = list_pdfs(service, folder_id)
     except HttpError as e:

@@ -35,6 +35,11 @@ ROOT = Path(__file__).parent
 INPUT_DIR = ROOT / "input"
 OUTPUT_DIR = ROOT / "output"
 
+# Use mineru from the project venv so it picks up the correct torch version
+MINERU_BIN = ROOT / "mineru_env" / "Scripts" / "mineru.exe"
+if not MINERU_BIN.exists():
+    MINERU_BIN = ROOT / "mineru_env" / "Scripts" / "mineru"  # Linux/Mac fallback
+
 STEPS = ["download", "mineru", "extract", "to_md", "merge"]
 
 
@@ -142,7 +147,7 @@ def step_mineru(doc_name: str) -> None:
         raise FileNotFoundError(doc_input)
     log.info("Running MinerU on %s ...", doc_name)
     subprocess.run(
-        ["mineru", "-p", str(doc_input), "-b", "pipeline", "-o", str(OUTPUT_DIR)],
+        [str(MINERU_BIN), "-p", str(doc_input), "-b", "pipeline", "-o", str(OUTPUT_DIR)],
         check=True,
     )
 

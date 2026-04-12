@@ -18,7 +18,7 @@ from .gemini import KeyPool, call_gemini, load_api_keys
 log = logging.getLogger(__name__)
 
 OUTPUT_DIR = Path(__file__).parent.parent / "output"
-MODEL = "gemini-2.0-flash"
+MODEL = "gemini-flash-lite-latest"
 
 PROMPT_TEMPLATE = """\
 Below are {n} Markdown table fragments. They are all parts of the same large table \

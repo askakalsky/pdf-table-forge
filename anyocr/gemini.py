@@ -7,6 +7,7 @@ generate call (text-only or multimodal with a single image).
 
 import logging
 import os
+import re
 import time
 
 import google.generativeai as genai
@@ -15,7 +16,20 @@ from dotenv import load_dotenv
 
 log = logging.getLogger(__name__)
 
-ROTATE_DELAY = 2  # seconds between key rotation attempts
+ROTATE_DELAY = 2       # seconds between key rotation attempts
+DEFAULT_RETRY_WAIT = 60  # fallback wait seconds when retry_delay not parseable
+
+
+def _parse_retry_delay(exc: Exception) -> int:
+    """Extract retry_delay seconds from a ResourceExhausted exception string."""
+    m = re.search(r'retry_delay\s*\{\s*seconds:\s*(\d+)', str(exc))
+    if m:
+        return int(m.group(1))
+    # Also try "retry in Ns" format
+    m = re.search(r'retry in (\d+)s', str(exc), re.IGNORECASE)
+    if m:
+        return int(m.group(1))
+    return DEFAULT_RETRY_WAIT
 
 
 def load_api_keys() -> list[str]:
@@ -84,7 +98,12 @@ def call_gemini(
             log.warning("Key #%d quota exhausted: %s", pool._index + 1, exc)
             time.sleep(ROTATE_DELAY)
             if not pool.rotate():
-                raise RuntimeError("All Gemini API keys are quota-exhausted.") from exc
+                wait = _parse_retry_delay(exc)
+                log.warning(
+                    "All API keys quota-exhausted. Waiting %ds before retry...", wait
+                )
+                time.sleep(wait)
+                pool.reset_exhausted()
 
         except GoogleAPIError as exc:
             log.error("API error on key #%d: %s", pool._index + 1, exc)

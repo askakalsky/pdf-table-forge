@@ -18,11 +18,14 @@ from .gemini import KeyPool, call_gemini, load_api_keys
 log = logging.getLogger(__name__)
 
 OUTPUT_DIR = Path(__file__).parent.parent / "output"
-MODEL = "gemini-2.0-flash"
+MODEL = "gemini-flash-lite-latest"
 PROMPT = (
-    "This image contains a table. "
-    "Convert it to a well-formatted Markdown table. "
-    "Output ONLY the Markdown table — no explanations, no code fences."
+    "This image contains a table. Convert it to a well-formatted Markdown table.\n"
+    "Important rules:\n"
+    "- Any checkmark, tick, dot, bullet, arrow, or similar symbol (✓ ✔ • · < > ● ◉ ▪) "
+    "in a cell means the cell is checked — replace it with ✓\n"
+    "- Empty cells stay empty\n"
+    "- Output ONLY the Markdown table — no explanations, no code fences."
 )
 
 

@@ -1,4 +1,6 @@
 .env
+credentials.json
+token.json
 mineru_env/
 input/
 output/
