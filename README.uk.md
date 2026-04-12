@@ -1,4 +1,4 @@
-# AnyOCR
+# pdf-table-forge
 
 Повний пайплайн для витягування та нормалізації таблиць провайдерів HMO з PDF-файлів.
 
@@ -120,7 +120,7 @@ mineru_env/Scripts/python normalize.py output/_unified/run2.md
 ## Структура директорій
 
 ```
-AnyOCR/
+pdf-table-forge/
 ├── anyocr/                        # бібліотека OCR
 │   ├── gemini.py                  # клієнт Gemini з ротацією ключів
 │   ├── gdrive.py                  # завантаження з Google Drive

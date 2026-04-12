@@ -3,13 +3,18 @@ import type { PipelineStatus } from './types'
 import { usePipelineApi } from './hooks/usePipelineApi'
 import { useLogStream } from './hooks/useLogStream'
 import { StageNav } from './components/StageNav'
+import { OverviewPanel } from './components/OverviewPanel'
+import { FilesPanel } from './components/FilesPanel'
+import { SettingsPanel } from './components/SettingsPanel'
 import { Stage1Panel } from './components/Stage1Panel'
 import { Stage2Panel } from './components/Stage2Panel'
 import { Stage3Panel } from './components/Stage3Panel'
 import { Stage4Panel } from './components/Stage4Panel'
 
+export type NavStage = 'overview' | 1 | 2 | 3 | 4 | 'files' | 'settings'
+
 export default function App() {
-  const [activeStage, setActiveStage] = useState<1 | 2 | 3 | 4>(3)
+  const [activeStage, setActiveStage] = useState<NavStage>('overview')
   const [pipelineStatus, setPipelineStatus] = useState<PipelineStatus | null>(null)
   const [logRunKey, setLogRunKey] = useState(0)
 
@@ -34,7 +39,6 @@ export default function App() {
   const handleRun = useCallback((fn: () => Promise<unknown>) => {
     fn().then(() => {
       setLogRunKey(k => k + 1)
-      // slight delay so the subprocess has time to register as running
       setTimeout(refreshStatus, 500)
     })
   }, [refreshStatus])
@@ -48,6 +52,12 @@ export default function App() {
       />
 
       <main style={{ flex: 1, overflow: 'auto', padding: 24 }}>
+        {activeStage === 'overview' && (
+          <OverviewPanel
+            status={pipelineStatus}
+            onNavigate={setActiveStage}
+          />
+        )}
         {activeStage === 1 && (
           <Stage1Panel
             status={pipelineStatus?.stage1}
@@ -77,6 +87,12 @@ export default function App() {
             onRun={() => handleRun(() => pipeApi.runStage4() as Promise<unknown>)}
             onStop={() => pipeApi.stopStage4()}
           />
+        )}
+        {activeStage === 'files' && (
+          <FilesPanel />
+        )}
+        {activeStage === 'settings' && (
+          <SettingsPanel />
         )}
       </main>
 

@@ -56,6 +56,7 @@ export interface DocFileStatus {
 export interface LogLine {
   stage: string
   line: string
+  ts?: number    // ms since epoch (added by runner.py)
   done?: boolean
 }
 

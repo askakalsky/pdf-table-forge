@@ -1,4 +1,4 @@
-# AnyOCR
+# pdf-table-forge
 
 End-to-end pipeline for extracting and normalizing HMO provider tables from PDFs.
 
@@ -120,7 +120,7 @@ mineru_env/Scripts/python normalize.py output/_unified/run2.md
 ## Directory structure
 
 ```
-AnyOCR/
+pdf-table-forge/
 ├── anyocr/                        # core OCR library
 │   ├── gemini.py                  # Gemini client with key rotation
 │   ├── gdrive.py                  # download from Google Drive

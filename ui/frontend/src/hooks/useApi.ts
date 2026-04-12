@@ -48,5 +48,11 @@ export function useApi() {
       call(() => req<{ original: Cluster; new: Cluster }>('POST', `/clusters/${id}/split`, { name })),
     exportMap: () =>
       call(() => req<{ path: string; entries: number }>('POST', '/export')),
+    bulkSkip: (ids: number[]) =>
+      call(() => req<{ updated: Cluster[] }>('POST', '/clusters/bulk-skip', { ids })),
+    restoreCluster: (id: number, canonical: string, names: string[], confirmed: boolean) =>
+      call(() => req<Cluster>('POST', `/clusters/${id}/restore`, { canonical, names, confirmed })),
+    deleteCluster: (id: number) =>
+      call(() => req<{ deleted: number }>('DELETE', `/clusters/${id}`)),
   }
 }

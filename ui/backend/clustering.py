@@ -11,7 +11,7 @@ from typing import NamedTuple
 
 from rapidfuzz import fuzz, process
 
-# ── config ────────────────────────────────────────────────────────────────────
+# ── config defaults ───────────────────────────────────────────────────────────
 SIMILARITY_THRESHOLD = 82   # % — pairs above this are considered same group
 AUTO_CONFIRM_THRESHOLD = 96  # % — clusters where all pairs are this similar → pre-confirmed
 
@@ -107,7 +107,11 @@ def _col(row: dict, *names: str) -> str:
 
 # ── main API ──────────────────────────────────────────────────────────────────
 
-def load_clusters(unified_dir: Path) -> list[Cluster]:
+def load_clusters(
+    unified_dir: Path,
+    similarity_threshold: int = SIMILARITY_THRESHOLD,
+    auto_confirm_threshold: int = AUTO_CONFIRM_THRESHOLD,
+) -> list[Cluster]:
     """
     Read all *.md files in unified_dir, collect names, cluster them,
     attach occurrence context.
@@ -156,7 +160,7 @@ def load_clusters(unified_dir: Path) -> list[Cluster]:
         for j in range(i + 1, len(all_names)):
             a, b = all_names[i], all_names[j]
             score = fuzz.token_sort_ratio(keys[a], keys[b])
-            if score >= SIMILARITY_THRESHOLD:
+            if score >= similarity_threshold:
                 union(a, b)
 
     # group by root
@@ -171,7 +175,7 @@ def load_clusters(unified_dir: Path) -> list[Cluster]:
         for name in members:
             c.occurrences.extend(name_occurrences[name])
         c.confidence = _avg_pairwise_sim(members)
-        if c.confidence >= AUTO_CONFIRM_THRESHOLD and len(members) >= 1:
+        if c.confidence >= auto_confirm_threshold and len(members) >= 1:
             c.auto_confirmed = True
             c.confirmed = True
         clusters.append(c)

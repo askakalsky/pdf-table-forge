@@ -12,17 +12,24 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import os
+
+from dotenv import load_dotenv
 from clustering import Cluster, load_clusters
 import runner as pr
 
+# ── env ───────────────────────────────────────────────────────────────────────
+load_dotenv(Path(__file__).resolve().parent.parent.parent / ".env")
+
 # ── paths ─────────────────────────────────────────────────────────────────────
-BASE_DIR = Path(__file__).resolve().parent.parent.parent   # AnyOCR root
+BASE_DIR = Path(__file__).resolve().parent.parent.parent   # pdf-table-forge root
+INPUT_DIR = BASE_DIR / "input"
 UNIFIED_DIR = BASE_DIR / "output" / "_unified"
 PROGRESS_FILE = UNIFIED_DIR / "validator_progress.json"
 OUTPUT_MAP = UNIFIED_DIR / "name_map.json"
@@ -39,7 +46,9 @@ def _rebuild_index() -> None:
 
 def _load_state() -> None:
     global _clusters
-    _clusters = load_clusters(UNIFIED_DIR)
+    sim_thr = int(os.getenv("SIMILARITY_THRESHOLD", 82))
+    auto_thr = int(os.getenv("AUTO_CONFIRM_THRESHOLD", 96))
+    _clusters = load_clusters(UNIFIED_DIR, similarity_threshold=sim_thr, auto_confirm_threshold=auto_thr)
 
     # restore saved progress
     if PROGRESS_FILE.exists():
@@ -100,6 +109,16 @@ class MergePayload(BaseModel):
 
 class SplitPayload(BaseModel):
     name: str                  # name to move out of cluster into its own
+
+
+class BulkSkipPayload(BaseModel):
+    ids: list[int]
+
+
+class RestorePayload(BaseModel):
+    canonical: str
+    names: list[str]
+    confirmed: bool
 
 
 # ── routes ────────────────────────────────────────────────────────────────────
@@ -211,6 +230,47 @@ def export_name_map():
             name_map[name] = c.canonical
     OUTPUT_MAP.write_text(json.dumps(name_map, ensure_ascii=False, indent=2), encoding="utf-8")
     return {"path": str(OUTPUT_MAP), "entries": len(name_map)}
+
+
+@app.post("/api/clusters/bulk-skip")
+def bulk_skip(payload: BulkSkipPayload):
+    """Confirm multiple clusters at once (accept auto-canonical for each)."""
+    updated = []
+    for cid in payload.ids:
+        try:
+            c = _find(cid)
+            c.confirmed = True
+            updated.append(c.to_dict())
+        except HTTPException:
+            pass  # skip missing ids silently
+    _save_state()
+    return {"updated": updated}
+
+
+@app.post("/api/clusters/{cid}/restore")
+def restore_cluster(cid: int, payload: RestorePayload):
+    """Restore a cluster to a previous state (used by undo)."""
+    c = _find(cid)
+    c.canonical = payload.canonical
+    c.names = payload.names
+    c.confirmed = payload.confirmed
+    _save_state()
+    return c.to_dict()
+
+
+@app.delete("/api/clusters/{cid}")
+def delete_cluster(cid: int):
+    """Delete a cluster entirely (used by undo for split)."""
+    c = _find(cid)
+    _clusters.remove(c)
+    _rebuild_index()
+    _save_state()
+    return {"deleted": cid}
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True, "clusters": len(_clusters)}
 
 
 @app.post("/api/reload")
@@ -371,6 +431,96 @@ def download_file(file: str = Query(...)):
     if not path.exists():
         raise HTTPException(404, f"File not found: {file}")
     return FileResponse(str(path), filename=file, media_type="text/markdown")
+
+
+# ── file management routes ────────────────────────────────────────────────────
+
+@app.get("/api/files/list")
+def list_unified_files():
+    """List all files in output/_unified/ with metadata."""
+    if not UNIFIED_DIR.exists():
+        return []
+    files = []
+    for f in sorted(UNIFIED_DIR.iterdir()):
+        if f.is_file():
+            stat = f.stat()
+            files.append({
+                "name": f.name,
+                "size": stat.st_size,
+                "modified": stat.st_mtime,
+                "suffix": f.suffix,
+            })
+    return files
+
+
+@app.post("/api/files/upload")
+async def upload_pdf(file: UploadFile, doc_name: str = Form(...)):
+    """Upload a PDF into input/{doc_name}/."""
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(400, "Only PDF files are supported")
+    safe_name = Path(file.filename).name   # strip any path traversal
+    dest = INPUT_DIR / doc_name / safe_name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(await file.read())
+    return {"path": str(dest), "doc_name": doc_name}
+
+
+@app.delete("/api/files/input/{doc_name}")
+def delete_doc(doc_name: str):
+    """Delete an input document folder (PDF + all derivatives)."""
+    import shutil
+    # sanitize
+    if ".." in doc_name or "/" in doc_name or "\\" in doc_name:
+        raise HTTPException(400, "Invalid document name")
+    path = INPUT_DIR / doc_name
+    if not path.exists():
+        raise HTTPException(404, f"Document '{doc_name}' not found in input/")
+    shutil.rmtree(path)
+    return {"deleted": doc_name}
+
+
+# ── settings routes ───────────────────────────────────────────────────────────
+
+@app.get("/api/settings")
+def get_settings():
+    """Read current settings from .env file."""
+    from dotenv import dotenv_values
+    env = dotenv_values(str(BASE_DIR / ".env"))
+    key_list = [k.strip() for k in env.get("GEMINI_API_KEY", "").split(",") if k.strip()]
+    return {
+        "similarity_threshold": int(env.get("SIMILARITY_THRESHOLD", 82)),
+        "auto_confirm_threshold": int(env.get("AUTO_CONFIRM_THRESHOLD", 96)),
+        "gemini_key_count": len(key_list),
+        "gdrive_url": env.get("GDRIVE_FOLDER_URL", ""),
+    }
+
+
+class ThresholdPayload(BaseModel):
+    similarity: int
+    auto_confirm: int
+
+
+@app.post("/api/settings/thresholds")
+def update_thresholds(payload: ThresholdPayload):
+    """Update clustering thresholds in .env and reload clusters."""
+    import re
+    if not (50 <= payload.similarity <= 99):
+        raise HTTPException(400, "similarity must be 50–99")
+    if not (payload.similarity <= payload.auto_confirm <= 100):
+        raise HTTPException(400, "auto_confirm must be >= similarity and <= 100")
+    env_path = BASE_DIR / ".env"
+    text = env_path.read_text(encoding="utf-8") if env_path.exists() else ""
+    for key, val in [("SIMILARITY_THRESHOLD", payload.similarity),
+                     ("AUTO_CONFIRM_THRESHOLD", payload.auto_confirm)]:
+        if re.search(rf"^{key}=", text, re.MULTILINE):
+            text = re.sub(rf"^{key}=.*$", f"{key}={val}", text, flags=re.MULTILINE)
+        else:
+            text += f"\n{key}={val}"
+    env_path.write_text(text, encoding="utf-8")
+    # reload env so _load_state picks up new values
+    load_dotenv(env_path, override=True)
+    _load_state()
+    return {"ok": True, "clusters_reloaded": len(_clusters)}
 
 
 # ── util ──────────────────────────────────────────────────────────────────────

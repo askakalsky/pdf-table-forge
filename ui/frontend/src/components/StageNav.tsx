@@ -1,8 +1,10 @@
 import type { PipelineStatus, StageInfo } from '../types'
 
+type NavStage = 'overview' | 1 | 2 | 3 | 4 | 'files' | 'settings'
+
 interface Props {
-  activeStage: 1 | 2 | 3 | 4
-  onSelect: (s: 1 | 2 | 3 | 4) => void
+  activeStage: NavStage
+  onSelect: (s: NavStage) => void
   status: PipelineStatus | null
 }
 
@@ -39,6 +41,49 @@ function subLabel(id: 1 | 2 | 3 | 4, info: StageInfo | undefined): string {
   return ''
 }
 
+function NavItem({
+  label, active, onClick, icon, sub,
+}: {
+  label: string
+  active: boolean
+  onClick: () => void
+  icon?: React.ReactNode
+  sub?: string
+}) {
+  return (
+    <button
+      onClick={onClick}
+      style={{
+        background: active ? 'var(--bg3)' : 'transparent',
+        color: active ? 'var(--text)' : 'var(--text-dim)',
+        borderRadius: 0,
+        padding: '10px 16px',
+        textAlign: 'left',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 2,
+        borderLeft: `3px solid ${active ? 'var(--accent)' : 'transparent'}`,
+        transition: 'background var(--transition)',
+        width: '100%',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        {icon && <span style={{ fontSize: 13 }}>{icon}</span>}
+        <span style={{ fontSize: 13, fontWeight: active ? 600 : 400 }}>{label}</span>
+      </div>
+      {sub && (
+        <div style={{ fontSize: 11, color: 'var(--text-faint)', paddingLeft: icon ? 21 : 0 }}>
+          {sub}
+        </div>
+      )}
+    </button>
+  )
+}
+
+function Divider() {
+  return <div style={{ height: 1, background: 'var(--border)', margin: '6px 0' }} />
+}
+
 export function StageNav({ activeStage, onSelect, status }: Props) {
   return (
     <nav style={{
@@ -59,9 +104,20 @@ export function StageNav({ activeStage, onSelect, status }: Props) {
         borderBottom: '1px solid var(--border)',
         marginBottom: 8,
       }}>
-        AnyOCR Pipeline
+        pdf-table-forge
       </div>
 
+      {/* overview */}
+      <NavItem
+        label="Overview"
+        active={activeStage === 'overview'}
+        onClick={() => onSelect('overview')}
+        icon="◉"
+      />
+
+      <Divider />
+
+      {/* pipeline stages */}
       {STAGES.map(({ id, label, desc }) => {
         const info = status?.[`stage${id}` as keyof PipelineStatus]
         const active = activeStage === id
@@ -94,6 +150,22 @@ export function StageNav({ activeStage, onSelect, status }: Props) {
           </button>
         )
       })}
+
+      <Divider />
+
+      {/* files + settings */}
+      <NavItem
+        label="Files"
+        active={activeStage === 'files'}
+        onClick={() => onSelect('files')}
+        icon="📁"
+      />
+      <NavItem
+        label="Settings"
+        active={activeStage === 'settings'}
+        onClick={() => onSelect('settings')}
+        icon="⚙"
+      />
     </nav>
   )
 }

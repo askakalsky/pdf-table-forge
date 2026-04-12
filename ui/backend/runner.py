@@ -1,5 +1,5 @@
 """
-runner.py — subprocess manager for AnyOCR pipeline stages.
+runner.py — subprocess manager for pdf-table-forge pipeline stages.
 
 Launches stages 1, 2 and 4 as subprocesses, captures their stdout/stderr
 into a thread-safe SimpleQueue, and exposes status detectors that read the
@@ -10,10 +10,11 @@ from __future__ import annotations
 import queue
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 # ── paths (mirrors main.py BASE_DIR layout) ───────────────────────────────────
-BASE_DIR = Path(__file__).resolve().parent.parent.parent  # AnyOCR root
+BASE_DIR = Path(__file__).resolve().parent.parent.parent  # pdf-table-forge root
 INPUT_DIR = BASE_DIR / "input"
 OUTPUT_DIR = BASE_DIR / "output"
 UNIFIED_DIR = OUTPUT_DIR / "_unified"
@@ -59,11 +60,12 @@ def stop_stage(stage_id: str) -> None:
 def _reader_thread(stage_id: str, proc: subprocess.Popen[str]) -> None:
     assert proc.stdout is not None
     for line in proc.stdout:
-        _log_queue.put({"stage": stage_id, "line": line.rstrip()})
+        _log_queue.put({"stage": stage_id, "line": line.rstrip(), "ts": int(time.time() * 1000)})
     proc.wait()
     _log_queue.put({
         "stage": stage_id,
         "line": f"[exit {proc.returncode}]",
+        "ts": int(time.time() * 1000),
         "done": True,
     })
     _procs.pop(stage_id, None)

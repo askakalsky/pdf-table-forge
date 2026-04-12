@@ -1,5 +1,5 @@
 """
-pipeline.py — AnyOCR end-to-end orchestrator
+pipeline.py — pdf-table-forge end-to-end orchestrator
 
 Runs the full pipeline or resumes from the correct step per document.
 
@@ -257,7 +257,7 @@ def main() -> None:
     setup_logging()
 
     parser = argparse.ArgumentParser(
-        description="AnyOCR pipeline: Google Drive -> MinerU -> tables -> Markdown"
+        description="pdf-table-forge pipeline: Google Drive -> MinerU -> tables -> Markdown"
     )
     parser.add_argument(
         "--from",
