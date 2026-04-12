@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from clustering import Cluster, load_clusters
-import pipeline_runner as pr
+import runner as pr
 
 # ── paths ─────────────────────────────────────────────────────────────────────
 BASE_DIR = Path(__file__).resolve().parent.parent.parent   # AnyOCR root
@@ -275,7 +275,7 @@ def stop_stage1():
 
 @app.post("/api/pipeline/stage2/run")
 def run_stage2(payload: Stage2Payload):
-    cmd = [sys.executable, str(BASE_DIR / "one_shot_table.py")]
+    cmd = [sys.executable, str(BASE_DIR / "unify.py")]
     if payload.review_pass:
         cmd += ["--review-pass"]
     if payload.skip_validation:
@@ -305,7 +305,7 @@ def run_stage4(_payload: Stage4Payload):
     ]
     if not md_files:
         raise HTTPException(400, "No source .md files found in output/_unified/")
-    cmd = [sys.executable, str(BASE_DIR / "normalize_names.py"), "--apply"] + md_files
+    cmd = [sys.executable, str(BASE_DIR / "normalize.py"), "--apply"] + md_files
     try:
         pr.run_stage("stage4", cmd, BASE_DIR)
     except RuntimeError as e:

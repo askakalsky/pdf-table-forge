@@ -1,5 +1,5 @@
 """
-one_shot_table.py
+unify.py
 
 Sends ALL table images from all documents in a single multimodal request to Gemini,
 producing one unified table in long format.
@@ -17,11 +17,11 @@ Output:
   output/_unified/review.md                  — rows needing manual review (if any)
 
 Usage:
-    python one_shot_table.py
-    python one_shot_table.py --review-pass        # enable Layer 3
-    python one_shot_table.py --skip-validation    # skip Layer 2
-    python one_shot_table.py --out my_table.md
-    python one_shot_table.py --dry-run            # no API call
+    python unify.py
+    python unify.py --review-pass        # enable Layer 3
+    python unify.py --skip-validation    # skip Layer 2
+    python unify.py --out my_table.md
+    python unify.py --dry-run            # no API call
 """
 
 import argparse

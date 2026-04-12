@@ -1,11 +1,11 @@
 """
-anyocr/tables_to_md.py
+anyocr/convert.py
 
 Converts table images in output/{doc}/auto/tables/ to Markdown via Gemini.
 Saves {image}.md alongside each image. Skips already-converted files.
 
 Usage:
-    python -m anyocr.tables_to_md
+    python -m anyocr.convert
 """
 
 import base64

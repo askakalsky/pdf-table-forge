@@ -1,5 +1,5 @@
 """
-anyocr/download_gdrive.py
+anyocr/gdrive.py
 
 Downloads PDF files from a Google Drive folder using OAuth2.
 Each PDF lands in input/{stem}/{stem}.pdf (one subfolder per document).
@@ -18,8 +18,8 @@ Setup:
     GDRIVE_TOKEN=token.json               (optional, default: token.json)
 
 Usage:
-    python -m anyocr.download_gdrive
-    python -m anyocr.download_gdrive <folder_url_or_id>
+    python -m anyocr.gdrive
+    python -m anyocr.gdrive <folder_url_or_id>
 """
 
 import io

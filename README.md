@@ -1,36 +1,56 @@
 # AnyOCR
 
-PDF table extraction pipeline: Google Drive → MinerU OCR → Gemini AI → Markdown.
+End-to-end pipeline for extracting and normalizing HMO provider tables from PDFs.
 
-## What it does
+```
+PDFs → MinerU OCR → Gemini multimodal → human review → normalized Markdown
+```
 
-1. **Download** — fetches PDFs from a Google Drive shared folder
-2. **OCR** — runs MinerU to extract document structure and table images
-3. **Extract** — copies table images into a named folder per document
-4. **Convert** — sends each table image to Gemini and gets a Markdown table back
-5. **Merge** — merges all per-page fragments into one unified Markdown table
+## Pipeline stages
 
-Each step is idempotent. Re-running the pipeline resumes from wherever it stopped.
+| # | Script | What it does |
+|---|--------|--------------|
+| 1 | `pipeline.py` | Download PDFs from Google Drive, run MinerU OCR, extract table images, convert each image to Markdown via Gemini, merge per-page fragments into `*_merged.md` per document |
+| 2 | `unify.py` | Send all merged table images to Gemini in one multimodal prompt → single unified `output/_unified/*.md` |
+| 3 | `ui/` | Web UI **covering all 4 stages**: fuzzy-cluster provider names, human confirms/merges/splits → `name_map.json` |
+| 4 | `normalize.py` | Apply `name_map.json` to unified tables → `*_normalized.md` |
 
-## Requirements
+Each stage is independently re-runnable. Stages 1 and 2 detect completed work and skip it.
 
-- Python 3.11+, installed in `mineru_env/`
-- [MinerU](https://github.com/opendatalab/MinerU) (set up via `setup_mineru_windows.bat`)
-- Google Drive API key
+---
+
+## Recommended: Pipeline Orchestrator UI
+
+The `ui/` subproject is a full pipeline orchestrator — run all 4 stages from one web interface with live logs.
+
+```bat
+ui\start.bat
+```
+
+Opens `http://localhost:5173`. The sidebar shows live status for each stage. Click a stage to run it, view logs, and manage results.
+
+---
+
+## Manual CLI usage
+
+### Requirements
+
+- Python 3.11+ (use `mineru_env/Scripts/python` — the MinerU venv)
+- [MinerU](https://github.com/opendatalab/MinerU) (`setup_mineru.bat`)
 - Gemini API key(s)
+- Google Drive API credentials (`credentials.json` + `token.json`)
 
-## Setup
+### First-time setup
 
-```bash
-# 1. Set up MinerU (first time only)
-setup_mineru_windows.bat
+```bat
+:: 1. Set up MinerU venv
+setup_mineru.bat
 
-# 2. Install pipeline dependencies
-mineru_env/Scripts/pip install -r requirements.txt
+:: 2. Install pipeline deps into the venv
+mineru_env\Scripts\pip install -r requirements.txt
 
-# 3. Create .env from the example
+:: 3. Configure
 copy .env.example .env
-# then fill in your keys
 ```
 
 **.env**
@@ -40,67 +60,128 @@ GOOGLE_DRIVE_API_KEY=AIza...
 GDRIVE_FOLDER_URL=https://drive.google.com/drive/folders/...
 ```
 
-## Usage
+### Stage 1 — Extract
 
 ```bash
-# Full pipeline (download → OCR → extract → convert → merge)
+# Full run (download → OCR → extract → convert → merge)
 mineru_env/Scripts/python pipeline.py
 
-# Resume from a specific step (OCR already done)
-mineru_env/Scripts/python pipeline.py --from extract
-
-# Process a single document
-mineru_env/Scripts/python pipeline.py --doc "My Document Name"
-
-# Skip the Google Drive download step
+# Skip Google Drive download
 mineru_env/Scripts/python pipeline.py --skip-download
 
-# Run individual steps
-mineru_env/Scripts/python -m anyocr.download_gdrive
-mineru_env/Scripts/python -m anyocr.extract_tables
-mineru_env/Scripts/python -m anyocr.tables_to_md
-mineru_env/Scripts/python -m anyocr.merge_tables
+# Single document only
+mineru_env/Scripts/python pipeline.py --doc "Document Name"
+
+# Resume from a specific step
+mineru_env/Scripts/python pipeline.py --from extract
 ```
+
+### Stage 2 — Unify
+
+```bash
+# One-shot Gemini pass over all table images → output/_unified/unified_table_oneshot.md
+mineru_env/Scripts/python unify.py
+
+# With second-pass review (catches structural errors)
+mineru_env/Scripts/python unify.py --review-pass
+
+# Custom output filename
+mineru_env/Scripts/python unify.py --out run2.md
+```
+
+### Stage 3 — Review
+
+Recommended via the [Pipeline Orchestrator UI](#recommended-pipeline-orchestrator-ui) — it covers all 4 stages.
+
+Backend-only (no frontend):
+```bash
+cd ui/backend
+pip install -r requirements.txt
+python main.py          # API at http://localhost:8766
+```
+
+When all clusters are confirmed, click "Экспорт JSON" in the UI or call `POST /api/export` → `output/_unified/name_map.json`.
+
+### Stage 4 — Normalize
+
+```bash
+# Apply name_map.json to all unified tables
+mineru_env/Scripts/python normalize.py --apply output/_unified/run2.md
+
+# Dry-run: preview changes without writing
+mineru_env/Scripts/python normalize.py --dry-run output/_unified/run2.md
+
+# Generate LLM-assisted name map (instead of using the UI)
+mineru_env/Scripts/python normalize.py output/_unified/run2.md
+```
+
+---
 
 ## Directory structure
 
 ```
 AnyOCR/
-├── anyocr/                  # pipeline package
-│   ├── gemini.py            # shared Gemini client (key rotation)
-│   ├── download_gdrive.py   # step 1: download from Drive
-│   ├── extract_tables.py    # step 3: extract table images
-│   ├── tables_to_md.py      # step 4: image → Markdown
-│   └── merge_tables.py      # step 5: merge fragments
+├── anyocr/                        # core OCR library
+│   ├── gemini.py                  # Gemini client with key rotation
+│   ├── gdrive.py                  # download from Google Drive
+│   ├── extract.py                 # MinerU output → table images
+│   ├── convert.py                 # table image → Markdown (per page)
+│   └── merge.py                   # merge per-page fragments
+│
+├── pipeline.py                    # Stage 1 orchestrator
+├── unify.py                       # Stage 2: one-shot Gemini unification
+├── normalize.py                   # Stage 4: apply name_map.json
+│
+├── ui/                            # Stage 3 + pipeline orchestrator web app
+│   ├── start.bat                  # launch everything
+│   ├── backend/
+│   │   ├── main.py                # FastAPI server (port 8766)
+│   │   ├── clustering.py          # fuzzy union-find clustering
+│   │   └── runner.py              # subprocess manager + SSE log stream
+│   └── frontend/                  # React + Vite (port 5173)
+│       └── src/
+│           ├── App.tsx            # layout shell with 4-stage nav
+│           ├── components/        # StageNav, Stage1–4 panels, LogViewer, ...
+│           └── hooks/             # useApi, usePipelineApi, useLogStream
+│
 ├── input/
-│   └── {doc_name}/          # one subfolder per PDF
+│   └── {doc_name}/                # PDFs per document
 ├── output/
-│   └── {doc_name}/auto/
-│       ├── images/          # all MinerU images
-│       └── tables/
-│           ├── *_page*_table*.jpg
-│           ├── *_page*_table*.md
-│           └── *_merged.md  ← final output
-├── pipeline.py              # entry point
+│   ├── {doc_name}/auto/tables/    # OCR output per document
+│   │   ├── *_page*_table*.jpg
+│   │   ├── *_page*_table*.md
+│   │   └── *_merged.md
+│   └── _unified/                  # Stage 2–4 outputs
+│       ├── *.md                   # unified tables
+│       ├── *_normalized.md        # final output
+│       ├── name_map.json          # raw_name → canonical_name
+│       └── validator_progress.json
+│
+├── mineru_env/                    # MinerU Python venv
 ├── requirements.txt
-└── .env.example
+├── .env.example
+└── setup_mineru.bat
 ```
 
-## Smart resume
+---
 
-The pipeline checks the output state for each document and skips completed steps:
+## Smart resume (Stage 1)
 
-| State | Next step |
+The pipeline checks each document's state and only runs missing steps:
+
+| Filesystem state | Next step |
 |---|---|
-| `_merged.md` exists | done — skip |
+| `*_merged.md` exists | done — skip |
 | `*.md` exist, no merged | merge |
 | `*.jpg` exist, no `.md` | convert → merge |
 | `*_middle.json` exists, no `tables/` | extract → convert → merge |
-| PDF in `input/`, no output | OCR → extract → convert → merge |
+| PDF in `input/`, no output | OCR → all steps |
+
+---
 
 ## Gemini key rotation
 
-Set multiple API keys as a comma-separated list. On quota errors (429) or API failures the pipeline automatically switches to the next key.
+Set multiple API keys as a comma-separated list. On quota errors (429) the client automatically rotates to the next key.
 
 ```
 GEMINI_API_KEY=key1,key2,key3
@@ -108,4 +189,5 @@ GEMINI_API_KEY=key1,key2,key3
 
 ## Logs
 
-Progress is written to both stdout and `pipeline.log` (rotating, max 5 MB × 3 files).
+`pipeline.py` writes to stdout and `pipeline.log` (rotating, 5 MB × 3 files).  
+The UI streams live logs from any running subprocess via SSE.

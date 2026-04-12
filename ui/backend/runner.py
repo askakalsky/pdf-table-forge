@@ -1,5 +1,5 @@
 """
-pipeline_runner.py — subprocess manager for AnyOCR pipeline stages.
+runner.py — subprocess manager for AnyOCR pipeline stages.
 
 Launches stages 1, 2 and 4 as subprocesses, captures their stdout/stderr
 into a thread-safe SimpleQueue, and exposes status detectors that read the

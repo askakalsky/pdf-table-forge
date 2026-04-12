@@ -1,12 +1,12 @@
 """
-anyocr/merge_tables.py
+anyocr/merge.py
 
 Merges per-page Markdown table fragments for each document into one
 unified table via Gemini. Saves {doc}_merged.md in auto/tables/.
 Skips documents where _merged.md already exists.
 
 Usage:
-    python -m anyocr.merge_tables
+    python -m anyocr.merge
 """
 
 import logging

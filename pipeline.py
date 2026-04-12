@@ -129,7 +129,7 @@ class DocState:
 # ---------------------------------------------------------------------------
 
 def step_download(doc_name: str | None) -> None:
-    from anyocr.download_gdrive import run as _run
+    from anyocr.gdrive import run as _run
     import os
     load_dotenv()
     folder_url = os.getenv("GDRIVE_FOLDER_URL", "").strip()
@@ -153,21 +153,21 @@ def step_mineru(doc_name: str) -> None:
 
 
 def step_extract(doc_name: str) -> None:
-    from anyocr.extract_tables import run_for_doc
+    from anyocr.extract import run_for_doc
     doc_dir = OUTPUT_DIR / doc_name
     n = run_for_doc(doc_dir)
     log.info("Extract: %d table image(s) for %s", n, doc_name)
 
 
 def step_to_md(doc_name: str, pool) -> None:
-    from anyocr.tables_to_md import run_for_doc
+    from anyocr.convert import run_for_doc
     doc_dir = OUTPUT_DIR / doc_name
     proc, skip = run_for_doc(doc_dir, pool)
     log.info("to_md: %d converted, %d skipped for %s", proc, skip, doc_name)
 
 
 def step_merge(doc_name: str, pool) -> None:
-    from anyocr.merge_tables import run_for_doc
+    from anyocr.merge import run_for_doc
     doc_dir = OUTPUT_DIR / doc_name
     run_for_doc(doc_dir, pool)
 

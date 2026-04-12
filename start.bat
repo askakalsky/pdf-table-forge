@@ -1,1 +1,0 @@
-mineru_env\Scripts\activate.bat && mineru -p "input" -b pipeline -o output/

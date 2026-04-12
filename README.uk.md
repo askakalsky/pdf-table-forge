@@ -1,36 +1,56 @@
 # AnyOCR
 
-Пайплайн для витягування таблиць з PDF: Google Drive → MinerU OCR → Gemini AI → Markdown.
+Повний пайплайн для витягування та нормалізації таблиць провайдерів HMO з PDF-файлів.
 
-## Що робить
+```
+PDF → MinerU OCR → Gemini multimodal → перевірка людиною → нормалізований Markdown
+```
 
-1. **Завантаження** — отримує PDF-файли зі спільної папки Google Drive
-2. **OCR** — запускає MinerU для розпізнавання структури документа та зображень таблиць
-3. **Витягування** — копіює зображення таблиць у іменовану папку для кожного документа
-4. **Конвертація** — надсилає кожне зображення таблиці до Gemini і отримує Markdown-таблицю
-5. **Злиття** — об'єднує всі посторінкові фрагменти в одну уніфіковану Markdown-таблицю
+## Етапи пайплайну
 
-Кожен крок ідемпотентний. Повторний запуск пайплайну продовжується з того місця, де він зупинився.
+| # | Скрипт | Що робить |
+|---|--------|-----------|
+| 1 | `pipeline.py` | Завантажує PDF з Google Drive, запускає MinerU OCR, витягує зображення таблиць, конвертує кожне через Gemini у Markdown, зливає посторінкові фрагменти в `*_merged.md` |
+| 2 | `unify.py` | Надсилає всі зображення таблиць до Gemini одним мультимодальним запитом → єдиний `output/_unified/*.md` |
+| 3 | `ui/` | Веб-інтерфейс **для всіх 4 етапів**: fuzzy-кластеризація назв провайдерів, людина підтверджує/об'єднує/розділяє → `name_map.json` |
+| 4 | `normalize.py` | Застосовує `name_map.json` до уніфікованих таблиць → `*_normalized.md` |
 
-## Вимоги
+Кожен етап можна запускати повторно незалежно. Етапи 1 і 2 визначають завершену роботу і пропускають її.
 
-- Python 3.11+, встановлений в `mineru_env/`
-- [MinerU](https://github.com/opendatalab/MinerU) (налаштовується через `setup_mineru_windows.bat`)
-- Ключ Google Drive API
+---
+
+## Рекомендовано: Pipeline Orchestrator UI
+
+Підпроект `ui/` — це повний оркестратор пайплайну. Усі 4 етапи запускаються з одного веб-інтерфейсу з живими логами.
+
+```bat
+ui\start.bat
+```
+
+Відкриває `http://localhost:5173`. Бічна панель показує статус кожного етапу в реальному часі.
+
+---
+
+## Ручний запуск через CLI
+
+### Вимоги
+
+- Python 3.11+ (використовуйте `mineru_env/Scripts/python` — venv для MinerU)
+- [MinerU](https://github.com/opendatalab/MinerU) (`setup_mineru.bat`)
 - Ключ(і) Gemini API
+- Облікові дані Google Drive API (`credentials.json` + `token.json`)
 
-## Налаштування
+### Перше налаштування
 
-```bash
-# 1. Налаштувати MinerU (лише перший раз)
-setup_mineru_windows.bat
+```bat
+:: 1. Налаштувати MinerU venv
+setup_mineru.bat
 
-# 2. Встановити залежності пайплайну
-mineru_env/Scripts/pip install -r requirements.txt
+:: 2. Встановити залежності пайплайну у venv
+mineru_env\Scripts\pip install -r requirements.txt
 
-# 3. Створити .env з прикладу
+:: 3. Налаштувати середовище
 copy .env.example .env
-# потім заповнити ключі
 ```
 
 **.env**
@@ -40,72 +60,132 @@ GOOGLE_DRIVE_API_KEY=AIza...
 GDRIVE_FOLDER_URL=https://drive.google.com/drive/folders/...
 ```
 
-## Використання
+### Етап 1 — Витягування
 
 ```bash
-# Повний пайплайн (завантаження → OCR → витягування → конвертація → злиття)
+# Повний запуск (завантаження → OCR → витягування → конвертація → злиття)
 mineru_env/Scripts/python pipeline.py
-
-# Відновити з певного кроку (OCR вже виконано)
-mineru_env/Scripts/python pipeline.py --from extract
-
-# Обробити один документ
-mineru_env/Scripts/python pipeline.py --doc "Назва мого документа"
 
 # Пропустити завантаження з Google Drive
 mineru_env/Scripts/python pipeline.py --skip-download
 
-# Запуск окремих кроків
-mineru_env/Scripts/python -m anyocr.download_gdrive
-mineru_env/Scripts/python -m anyocr.extract_tables
-mineru_env/Scripts/python -m anyocr.tables_to_md
-mineru_env/Scripts/python -m anyocr.merge_tables
+# Тільки один документ
+mineru_env/Scripts/python pipeline.py --doc "Назва документа"
+
+# Відновити з певного кроку
+mineru_env/Scripts/python pipeline.py --from extract
 ```
+
+### Етап 2 — Уніфікація
+
+```bash
+# One-shot прохід Gemini по всіх зображеннях таблиць
+mineru_env/Scripts/python unify.py
+
+# З другим проходом перевірки
+mineru_env/Scripts/python unify.py --review-pass
+
+# Власна назва вихідного файлу
+mineru_env/Scripts/python unify.py --out run2.md
+```
+
+### Етап 3 — Перевірка
+
+Рекомендується через [Pipeline Orchestrator UI](#рекомендовано-pipeline-orchestrator-ui) — він покриває всі 4 етапи.
+
+Якщо потрібен лише бекенд без фронтенду:
+```bash
+cd ui/backend
+pip install -r requirements.txt
+python main.py          # API на http://localhost:8766
+```
+
+Після підтвердження всіх кластерів — виклик `POST /api/export` або кнопка «Експорт JSON» у UI → `output/_unified/name_map.json`.
+
+### Етап 4 — Нормалізація
+
+```bash
+# Застосувати name_map.json до уніфікованих таблиць
+mineru_env/Scripts/python normalize.py --apply output/_unified/run2.md
+
+# Сухий запуск: переглянути зміни без запису
+mineru_env/Scripts/python normalize.py --dry-run output/_unified/run2.md
+
+# Генерація map через LLM (замість UI)
+mineru_env/Scripts/python normalize.py output/_unified/run2.md
+```
+
+---
 
 ## Структура директорій
 
 ```
 AnyOCR/
-├── anyocr/                  # пакет пайплайну
-│   ├── gemini.py            # спільний клієнт Gemini (ротація ключів)
-│   ├── download_gdrive.py   # крок 1: завантаження з Drive
-│   ├── extract_tables.py    # крок 3: витягування зображень таблиць
-│   ├── tables_to_md.py      # крок 4: зображення → Markdown
-│   └── merge_tables.py      # крок 5: злиття фрагментів
+├── anyocr/                        # бібліотека OCR
+│   ├── gemini.py                  # клієнт Gemini з ротацією ключів
+│   ├── gdrive.py                  # завантаження з Google Drive
+│   ├── extract.py                 # MinerU output → зображення таблиць
+│   ├── convert.py                 # зображення таблиці → Markdown (посторінково)
+│   └── merge.py                   # злиття посторінкових фрагментів
+│
+├── pipeline.py                    # оркестратор Етапу 1
+├── unify.py                       # Етап 2: one-shot уніфікація через Gemini
+├── normalize.py                   # Етап 4: застосування name_map.json
+│
+├── ui/                            # Етап 3 + веб-оркестратор пайплайну
+│   ├── start.bat                  # запуск всього
+│   ├── backend/
+│   │   ├── main.py                # FastAPI сервер (порт 8766)
+│   │   ├── clustering.py          # fuzzy union-find кластеризація
+│   │   └── runner.py              # менеджер підпроцесів + SSE потік логів
+│   └── frontend/                  # React + Vite (порт 5173)
+│       └── src/
+│           ├── App.tsx            # layout shell з 4-етапною навігацією
+│           ├── components/        # StageNav, Stage1–4 panels, LogViewer, ...
+│           └── hooks/             # useApi, usePipelineApi, useLogStream
+│
 ├── input/
-│   └── {назва_документа}/   # окрема підпапка для кожного PDF
+│   └── {назва_документа}/         # PDF-файли одного документа
 ├── output/
-│   └── {назва_документа}/auto/
-│       ├── images/          # всі зображення MinerU
-│       └── tables/
-│           ├── *_page*_table*.jpg
-│           ├── *_page*_table*.md
-│           └── *_merged.md  ← фінальний результат
-├── pipeline.py              # точка входу
+│   ├── {назва_документа}/auto/tables/  # результати OCR
+│   │   ├── *_page*_table*.jpg
+│   │   ├── *_page*_table*.md
+│   │   └── *_merged.md
+│   └── _unified/                  # результати Етапів 2–4
+│       ├── *.md                   # уніфіковані таблиці
+│       ├── *_normalized.md        # фінальний результат
+│       ├── name_map.json          # raw_name → canonical_name
+│       └── validator_progress.json
+│
+├── mineru_env/                    # MinerU Python venv
 ├── requirements.txt
-└── .env.example
+├── .env.example
+└── setup_mineru.bat
 ```
 
-## Розумне відновлення
+---
 
-Пайплайн перевіряє стан виводу для кожного документа і пропускає завершені кроки:
+## Розумне відновлення (Етап 1)
 
-| Стан | Наступний крок |
+| Стан файлової системи | Наступний крок |
 |---|---|
-| `_merged.md` існує | готово — пропустити |
+| `*_merged.md` існує | готово — пропустити |
 | `*.md` є, merged немає | злиття |
 | `*.jpg` є, `.md` немає | конвертація → злиття |
 | `*_middle.json` є, `tables/` немає | витягування → конвертація → злиття |
-| PDF в `input/`, виводу немає | OCR → витягування → конвертація → злиття |
+| PDF в `input/`, виводу немає | OCR → всі кроки |
+
+---
 
 ## Ротація ключів Gemini
-
-Вкажіть кілька API-ключів через кому. При перевищенні квоти (429) або помилці API пайплайн автоматично перемикається на наступний ключ.
 
 ```
 GEMINI_API_KEY=ключ1,ключ2,ключ3
 ```
 
+При перевищенні квоти (429) клієнт автоматично перемикається на наступний ключ.
+
 ## Логи
 
-Прогрес записується як у stdout, так і у файл `pipeline.log` (ротаційний, макс. 5 МБ × 3 файли).
+`pipeline.py` пише у stdout та `pipeline.log` (ротаційний, 5 МБ × 3 файли).  
+UI транслює живі логи з будь-якого запущеного підпроцесу через SSE.

@@ -1,5 +1,5 @@
 """
-normalize_names.py
+normalize.py
 
 Collects all unique medical group / IPA names from unified table files,
 sends them to Gemini as a text-only request for canonicalization,
@@ -8,10 +8,10 @@ and saves:
   output/_unified/name_map_review.md   — human-readable diff table
 
 Usage:
-    python normalize_names.py                        # process all *_unified/*.md files
-    python normalize_names.py --files run3.md run4.md
-    python normalize_names.py --apply run3.md        # apply map and produce cleaned file
-    python normalize_names.py --dry-run              # show names, no API call
+    python normalize.py                        # process all *_unified/*.md files
+    python normalize.py --files run3.md run4.md
+    python normalize.py --apply run3.md        # apply map and produce cleaned file
+    python normalize.py --dry-run              # show names, no API call
 """
 
 import argparse
@@ -354,7 +354,7 @@ def main() -> None:
     print(f"  name_map_review.md   -> {unified_dir / 'name_map_review.md'}")
     print()
     print("To apply to a file:")
-    print("  python normalize_names.py --apply run3.md run4.md")
+    print("  python normalize.py --apply run3.md run4.md")
 
 
 if __name__ == "__main__":

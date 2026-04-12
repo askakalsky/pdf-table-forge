@@ -1,13 +1,13 @@
 """
-anyocr/extract_tables.py
+anyocr/extract.py
 
 Reads *_middle.json produced by MinerU and copies table images from
 output/{doc}/auto/images/ into output/{doc}/auto/tables/ with
 human-readable names: {doc}_page{N}_table{M}.jpg
 
 Usage:
-    python -m anyocr.extract_tables
-    python -m anyocr.extract_tables <output_dir>
+    python -m anyocr.extract
+    python -m anyocr.extract <output_dir>
 """
 
 import logging
