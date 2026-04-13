@@ -6,6 +6,7 @@ backend/.deps_ok
 # Node
 frontend/node_modules/
 frontend/dist/
+frontend/*.tsbuildinfo
 
 # Runtime data
 *.log
